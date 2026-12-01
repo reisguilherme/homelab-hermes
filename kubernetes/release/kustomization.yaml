@@ -4,21 +4,15 @@ namespace: spoke-hermes
 # O script de promoção mantém apenas as entradas delimitadas neste componente.
 components: # managed meetings list
   # begin managed meetings components
-  - ../meetings-preflight
+  - ../meetings
   # end managed meetings components
 images: # managed meetings list
   # begin managed meetings images
-  - name: preflight-runtime
+  - name: nousresearch/hermes-agent
     newName: ghcr.io/reisguilherme/hermes-agent
     digest: sha256:eb75faa6efc2256e462bf085541974306db47c5a7afe614227ece7272940f2e4
-  - name: preflight-ui
+  - name: kanban-ui
     newName: ghcr.io/reisguilherme/hermes-kanban-ui
     digest: sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1
   # end managed meetings images
-patches: # managed meetings list
-  # begin managed meetings patches
-  - target: {kind: Job, name: meetings-preflight-template}
-    patch: |-
-      - {op: replace, path: /metadata/name, value: meetings-preflight-e2fe0a8af0abf6dd83242a3b}
-  # end managed meetings patches
-# meetings-release-state {"active":null,"preflight":["ghcr.io/reisguilherme/hermes-agent@sha256:eb75faa6efc2256e462bf085541974306db47c5a7afe614227ece7272940f2e4","ghcr.io/reisguilherme/hermes-kanban-ui@sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1"]}
+# meetings-release-state {"active":["ghcr.io/reisguilherme/hermes-agent@sha256:eb75faa6efc2256e462bf085541974306db47c5a7afe614227ece7272940f2e4","ghcr.io/reisguilherme/hermes-kanban-ui@sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1"],"preflight":null}
