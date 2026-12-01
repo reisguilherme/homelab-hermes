@@ -28,10 +28,10 @@ A extensão [Reuniões Hermes](clients/meet-extension/) captura a aba do Meet e 
 
 ### Publicação e ativação
 
-O Flux acompanha os fontes na `main`. As duas imagens ficam em pacotes privados do GHCR. O CI verifica o acesso anônimo antes e depois do push e mantém as imagens no runner até a publicação.
+O Flux acompanha os fontes na `main`. Antes da primeira release, o proprietário provisiona os pacotes privados `hermes-agent` e `hermes-kanban-ui` em sua conta no GHCR com um marcador vazio. A publicação consulta a visibilidade e o ID de ambos na API autenticada do proprietário e verifica que o registry recusa acesso anônimo. As imagens permanecem no runner até o push.
 
 1. Entregue a mudança das rotas do Hub via Ansible antes do corte. Do cliente privado, uma requisição anônima a `https://kanban.greis.dev.br/` deve redirecionar ao Authelia, inclusive quando ainda não há backend ativo. O host usado pelos pedidos do Seerr continua independente.
-2. Execute **Private meetings images** na `main` com `publish` ativado. O workflow testa as imagens e escreve os dois nomes completos com digest no resumo. O token de publicação do CI expira e serve apenas ao workflow.
+2. Disponibilize uma credencial do proprietário com escopo `write:packages` no secret de Actions `GHCR_PUBLISH_TOKEN`. O `GITHUB_TOKEN` da CI tem apenas leitura de conteúdo. Execute **Private meetings images** na `main` com `publish` ativado. O workflow testa as imagens e escreve os dois nomes completos com digest no resumo. A credencial de pull do cluster é separada.
 3. Provisione `hermes-ghcr` em `spoke-hermes` com uma credencial de **leitura** dos dois pacotes. A partir de um arquivo Docker existente, restrito, com apenas a entrada `auths.ghcr.io` para essa credencial, o pipeline abaixo produz o manifesto cifrado. Inclua `hermes-ghcr.sops.yaml` em `secrets/kustomization.yaml` e entregue a mudança via Flux. O arquivo de origem deve permanecer fora do Git. A chave HMAC já possui manifesto SOPS próprio.
 
    ```bash

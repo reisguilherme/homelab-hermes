@@ -44,42 +44,55 @@ jobs:
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'reisguilherme/homelab-hermes'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: write
+    concurrency: private-meetings-publisher
     steps:
       - *checkout
       - *test-images
-      - name: Check package visibility and publish
+      - name: Publish only to existing private packages
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GHCR_PUBLISH_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          require_private_pull() {
+          : "${GH_TOKEN:?Configure GHCR_PUBLISH_TOKEN for the package owner}"
+          private_package_id() {
+            # The owner's endpoint returns private metadata. A missing destination is an error.
+            gh api "/user/packages/container/$1" | jq -er --arg owner "$GITHUB_REPOSITORY_OWNER" --arg name "$1" \
+              'select(.owner.login == $owner and .name == $name and .package_type == "container" and .visibility == "private" and .version_count > 0) | .id'
+          }
+          require_anonymous_denial() {
             local repo="$GITHUB_REPOSITORY_OWNER/$1" code token
             code=$(curl -sS -o "$RUNNER_TEMP/anonymous.json" -w '%{http_code}' \
               "https://ghcr.io/token?service=ghcr.io&scope=repository:$repo:pull")
             if [[ "$code" == 200 ]]; then
               token=$(jq -er '.token' "$RUNNER_TEMP/anonymous.json")
               code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
-                "https://ghcr.io/v2/$repo/tags/list")
+                -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+                --head "https://ghcr.io/v2/$repo/manifests/$2")
             fi
             case "$code" in
-              401|403|404) ;; # Private or new. GHCR creates packages as private.
+              401|403|404) ;; # Existence and private visibility are checked separately.
               *) echo "Anonymous access check for $repo returned HTTP $code" >&2; exit 1 ;;
             esac
           }
-          for pkg in hermes-agent hermes-kanban-ui; do
-            require_private_pull "$pkg"
-          done
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          declare -A package_ids
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_REPOSITORY_OWNER" --password-stdin
           trap 'docker logout ghcr.io' EXIT
+          for pkg in hermes-agent hermes-kanban-ui; do
+            package_ids[$pkg]=$(private_package_id "$pkg")
+            digest=$(gh api "/user/packages/container/$pkg/versions?per_page=1" | jq -er '.[0].name | select(test("^sha256:[a-f0-9]{64}$"))')
+            docker manifest inspect "ghcr.io/$GITHUB_REPOSITORY_OWNER/$pkg@$digest" >/dev/null
+            require_anonymous_denial "$pkg" "$digest"
+          done
           for pair in hermes-ci:hermes-agent kanban-ui-ci:hermes-kanban-ui; do
-            img="ghcr.io/$GITHUB_REPOSITORY_OWNER/${pair#*:}"
+            pkg=${pair#*:}
+            img="ghcr.io/$GITHUB_REPOSITORY_OWNER/$pkg"
+            [[ "$(private_package_id "$pkg")" == "${package_ids[$pkg]}" ]]
             docker tag "${pair%:*}" "$img:$GITHUB_SHA"
             docker push "$img:$GITHUB_SHA"
-            require_private_pull "${pair#*:}"
-            docker image inspect "$img:$GITHUB_SHA" | jq -er --arg prefix "$img@" \
-              '.[0].RepoDigests[] | select(startswith($prefix))' | tee -a "$GITHUB_STEP_SUMMARY"
+            [[ "$(private_package_id "$pkg")" == "${package_ids[$pkg]}" ]]
+            ref=$(docker image inspect "$img:$GITHUB_SHA" | jq -er --arg prefix "$img@" '.[0].RepoDigests[] | select(startswith($prefix))')
+            docker manifest inspect "$ref" >/dev/null
+            require_anonymous_denial "$pkg" "${ref#*@}"
+            echo "$ref" | tee -a "$GITHUB_STEP_SUMMARY"
           done
