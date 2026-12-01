@@ -1,0 +1,45 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - path: deployment.yaml
+  - path: service.yaml
+  - path: ingress.yaml
+  - target:
+      kind: Deployment
+      name: hermes-agent
+    patch: |-
+      - op: add
+        path: /spec/template/spec/initContainers/-
+        value:
+          name: prepare-meetings
+          image: nousresearch/hermes-agent
+          command: [sh, -ec]
+          args:
+            - |
+              mkdir -p -m 0770 /run/parakeet-volume/socket
+              exec /opt/hermes/.venv/bin/python /opt/homeserver/prepare.py
+          env:
+            - {name: HERMES_HOME, value: /opt/data}
+            - {name: HOME, value: /opt/data}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10000
+            runAsGroup: 10000
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: state, mountPath: /opt/data}
+            - {name: parakeet-socket, mountPath: /run/parakeet-volume}
+  - target:
+      kind: NetworkPolicy
+      name: allow-hub-ingress
+    patch: |-
+      - op: add
+        path: /spec/ingress/0/ports/-
+        value: {protocol: TCP, port: 8080}
+      - op: add
+        path: /spec/ingress/0/ports/-
+        value: {protocol: TCP, port: 8081}

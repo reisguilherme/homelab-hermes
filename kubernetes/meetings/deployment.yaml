@@ -1,0 +1,101 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hermes-agent
+  namespace: spoke-hermes
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: hermes-ghcr
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: hermes
+          resources:
+            requests: {cpu: 200m, memory: 512Mi}
+          volumeMounts:
+            - name: parakeet-socket
+              mountPath: /run/parakeet
+              subPath: socket
+        - name: parakeet
+          image: nousresearch/hermes-agent
+          command: ["/opt/hermes/.venv/bin/python", "-m", "parakeet_runtime.server"]
+          env:
+            - {name: PARAKEET_CACHE_DIR, value: /opt/data/cache/parakeet-stt}
+            - {name: PARAKEET_INTRA_THREADS, value: "4"}
+            - {name: PARAKEET_IDLE_SECONDS, value: "120"}
+            - {name: HF_HUB_OFFLINE, value: "1"}
+            - {name: HOME, value: /tmp}
+          resources:
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 1792Mi}
+          securityContext: &restricted
+            runAsNonRoot: true
+            runAsUser: 10000
+            runAsGroup: 10000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: state, mountPath: /opt/data/cache/parakeet-stt, subPath: cache/parakeet-stt}
+            - {name: parakeet-socket, mountPath: /run/parakeet, subPath: socket}
+            - {name: parakeet-tmp, mountPath: /tmp}
+          readinessProbe:
+            exec: {command: ["test", "-S", "/run/parakeet/stt.sock"]}
+            periodSeconds: 10
+        - name: meetings
+          image: nousresearch/hermes-agent
+          command: ["/opt/hermes/.venv/bin/python", "-m", "uvicorn", "meetings.app:app", "--host", "127.0.0.1", "--port", "8644", "--no-access-log", "--no-proxy-headers"]
+          env:
+            - {name: HERMES_HOME, value: /opt/data}
+            - {name: HOME, value: /opt/data}
+            - name: HERMES_WEBHOOK_MEETING_SECRET
+              valueFrom:
+                secretKeyRef: {name: hermes-meeting-ingest, key: HERMES_WEBHOOK_MEETING_SECRET}
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef: {name: hermes-secrets, key: OPENAI_API_KEY}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 384Mi}
+          securityContext: *restricted
+          volumeMounts:
+            - {name: state, mountPath: /opt/data}
+            - {name: parakeet-socket, mountPath: /run/parakeet, subPath: socket}
+            - {name: meetings-tmp, mountPath: /tmp}
+          readinessProbe:
+            exec:
+              command: ["/opt/hermes/.venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8644/health', timeout=2).close()"]
+            timeoutSeconds: 3
+            periodSeconds: 15
+        - name: kanban-ui
+          image: kanban-ui
+          ports:
+            - {name: kanban, containerPort: 8080}
+            - {name: ingest, containerPort: 8081}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            tcpSocket: {port: kanban}
+          volumeMounts:
+            - {name: nginx-tmp, mountPath: /tmp}
+      volumes:
+        - name: parakeet-socket
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: parakeet-tmp
+          emptyDir: {sizeLimit: 128Mi}
+        - name: meetings-tmp
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
+        - name: nginx-tmp
+          emptyDir: {medium: Memory, sizeLimit: 8Mi}

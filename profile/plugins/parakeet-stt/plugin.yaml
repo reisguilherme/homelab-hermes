@@ -1,0 +1,8 @@
+name: parakeet-stt
+kind: standalone
+label: Parakeet STT
+version: 1.0.0
+description: Transcrição local de áudio PT-BR pelo worker ONNX compartilhado do pod.
+requires_hermes: ">=0.23.3"
+provides_tools: []
+provides_hooks: []

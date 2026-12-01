@@ -1,0 +1,9 @@
+**
+!apps/
+!apps/kanban-web/
+!apps/kanban-web/**
+apps/kanban-web/node_modules/
+apps/kanban-web/dist/
+!docker/
+!docker/kanban-ui/
+!docker/kanban-ui/nginx.conf

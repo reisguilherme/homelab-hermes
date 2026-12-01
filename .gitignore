@@ -23,6 +23,7 @@ age.key
 __pycache__/
 *.pyc
 node_modules/
+/apps/kanban-web/dist/
 
 # Forbidden scratch/clutter directories
 .artifacts/

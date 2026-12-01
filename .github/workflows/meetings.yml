@@ -1,0 +1,85 @@
+name: Private meetings images
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified images to private GHCR packages
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event_name != 'workflow_dispatch' || !inputs.publish
+    runs-on: ubuntu-24.04
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - &test-images
+        name: Build and test both final images
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/validate.mjs
+          node --test scripts/release.test.mjs clients/meet-extension/{protocol,microphone}.test.mjs
+          docker build -t hermes-ci .
+          docker build -f docker/kanban-ui/Dockerfile -t kanban-ui-ci .
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            -v "$GITHUB_WORKSPACE/meetings/tests:/tests:ro" --entrypoint /opt/hermes/.venv/bin/python \
+            hermes-ci -B -m unittest discover -s /tests -v
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            -v "$GITHUB_WORKSPACE/parakeet_runtime/test_runtime.py:/tmp/test_runtime.py:ro" --entrypoint /opt/hermes/.venv/bin/python \
+            hermes-ci /tmp/test_runtime.py
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            -v "$GITHUB_WORKSPACE/clients:/clients:ro" --entrypoint /opt/hermes/.venv/bin/python \
+            hermes-ci -B /clients/meeting-ingest-cli/test_replay.py
+          node scripts/smoke-meetings.mjs hermes-ci kanban-ui-ci
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'reisguilherme/homelab-hermes'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - *checkout
+      - *test-images
+      - name: Check package visibility and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          require_private_pull() {
+            local repo="$GITHUB_REPOSITORY_OWNER/$1" code token
+            code=$(curl -sS -o "$RUNNER_TEMP/anonymous.json" -w '%{http_code}' \
+              "https://ghcr.io/token?service=ghcr.io&scope=repository:$repo:pull")
+            if [[ "$code" == 200 ]]; then
+              token=$(jq -er '.token' "$RUNNER_TEMP/anonymous.json")
+              code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+                "https://ghcr.io/v2/$repo/tags/list")
+            fi
+            case "$code" in
+              401|403|404) ;; # Private or new. GHCR creates packages as private.
+              *) echo "Anonymous access check for $repo returned HTTP $code" >&2; exit 1 ;;
+            esac
+          }
+          for pkg in hermes-agent hermes-kanban-ui; do
+            require_private_pull "$pkg"
+          done
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for pair in hermes-ci:hermes-agent kanban-ui-ci:hermes-kanban-ui; do
+            img="ghcr.io/$GITHUB_REPOSITORY_OWNER/${pair#*:}"
+            docker tag "${pair%:*}" "$img:$GITHUB_SHA"
+            docker push "$img:$GITHUB_SHA"
+            require_private_pull "${pair#*:}"
+            docker image inspect "$img:$GITHUB_SHA" | jq -er --arg prefix "$img@" \
+              '.[0].RepoDigests[] | select(startswith($prefix))' | tee -a "$GITHUB_STEP_SUMMARY"
+          done

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="escuro">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#171918" />
+    <title>Hermes · Kanban</title>
+  </head>
+  <body>
+    <main id="workspace" hidden>
+      <header class="mast">
+        <span class="wordmark"
+          ><span class="emblem" aria-hidden="true">H</span> Hermes</span
+        ><span class="divider"></span><span>Kanban</span
+        ><span class="spacer"></span
+        ><span class="connection" id="connection" role="status"
+          >Conectando</span
+        >
+      </header>
+      <section class="board-space">
+        <div class="heading">
+          <div>
+            <h1>Quadro de tarefas</h1>
+          </div>
+          <div class="tools">
+            <button id="show-inbox">
+              Entrada <span id="inbox-count" class="count">0</span></button
+            ><button
+              id="toggle-panel"
+              aria-controls="meetings-panel"
+              aria-expanded="true"
+            >
+              Reuniões
+            </button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <label>Projeto<select id="board"></select></label
+          ><label
+            >Responsável<select id="assignee">
+              <option value="">Todos</option>
+            </select></label
+          ><label class="search"
+            >Buscar card<input
+              id="task-search"
+              type="search"
+              placeholder="Título ou descrição"
+          /></label>
+        </div>
+      </section>
+      <div class="layout">
+        <section
+          id="columns"
+          class="columns"
+          aria-label="Colunas do Kanban"
+        ></section>
+        <aside id="meetings-panel">
+          <div class="panel-heading">
+            <span class="kicker">Entmoot</span
+            ><button
+              class="icon"
+              id="hide-panel"
+              aria-label="Recolher painel de reuniões"
+            >
+              ×
+            </button>
+          </div>
+          <h2>Reuniões</h2>
+          <label class="search"
+            >Buscar na transcrição<input
+              id="meet-search"
+              type="search"
+              placeholder="Palavra ou trecho"
+          /></label>
+          <div id="meeting-list"></div>
+          <p id="meeting-notice" role="status" hidden></p>
+          <section id="transcript" aria-label="Transcrição"></section>
+        </aside>
+      </div>
+    </main>
+    <div id="widget-home"></div>
+    <dialog id="drawer" aria-labelledby="drawer-title">
+      <div class="panel-heading">
+        <h2 id="drawer-title">Card</h2>
+        <button id="close-drawer" aria-label="Fechar painel">Fechar</button>
+      </div>
+      <div id="drawer-content"></div>
+    </dialog>
+    <div id="feedback" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

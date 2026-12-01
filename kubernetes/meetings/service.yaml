@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: hermes-agent
+  namespace: spoke-hermes
+spec:
+  ports:
+    - name: kanban
+      port: 8080
+      targetPort: kanban
+    - name: meeting-ingest
+      port: 8644
+      targetPort: ingest
