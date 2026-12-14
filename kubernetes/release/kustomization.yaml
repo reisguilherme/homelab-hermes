@@ -5,27 +5,14 @@ namespace: spoke-hermes
 components: # managed meetings list
   # begin managed meetings components
   - ../meetings
-  - ../meetings-preflight
   # end managed meetings components
 images: # managed meetings list
   # begin managed meetings images
   - name: nousresearch/hermes-agent
     newName: ghcr.io/reisguilherme/hermes-agent
-    digest: sha256:eb75faa6efc2256e462bf085541974306db47c5a7afe614227ece7272940f2e4
+    digest: sha256:2cd33921118575f9eb6b4179567c7db6e476168f03216539b8f18da6ce48bc78
   - name: kanban-ui
     newName: ghcr.io/reisguilherme/hermes-kanban-ui
     digest: sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1
-  - name: preflight-runtime
-    newName: ghcr.io/reisguilherme/hermes-agent
-    digest: sha256:2cd33921118575f9eb6b4179567c7db6e476168f03216539b8f18da6ce48bc78
-  - name: preflight-ui
-    newName: ghcr.io/reisguilherme/hermes-kanban-ui
-    digest: sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1
   # end managed meetings images
-patches: # managed meetings list
-  # begin managed meetings patches
-  - target: {kind: Job, name: meetings-preflight-template}
-    patch: |-
-      - {op: replace, path: /metadata/name, value: meetings-preflight-b976708c28d4d7c635b3143c}
-  # end managed meetings patches
-# meetings-release-state {"active":["ghcr.io/reisguilherme/hermes-agent@sha256:eb75faa6efc2256e462bf085541974306db47c5a7afe614227ece7272940f2e4","ghcr.io/reisguilherme/hermes-kanban-ui@sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1"],"preflight":["ghcr.io/reisguilherme/hermes-agent@sha256:2cd33921118575f9eb6b4179567c7db6e476168f03216539b8f18da6ce48bc78","ghcr.io/reisguilherme/hermes-kanban-ui@sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1"]}
+# meetings-release-state {"active":["ghcr.io/reisguilherme/hermes-agent@sha256:2cd33921118575f9eb6b4179567c7db6e476168f03216539b8f18da6ce48bc78","ghcr.io/reisguilherme/hermes-kanban-ui@sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1"],"preflight":null}
