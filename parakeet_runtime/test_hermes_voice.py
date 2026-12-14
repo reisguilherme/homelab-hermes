@@ -29,7 +29,7 @@ class HermesVoiceTest(unittest.TestCase):
                     self.assertTrue(json.loads(status)["ready"])
                     # The voice gateway uses this dispatcher, including its configured-provider lookup.
                     result = subprocess.check_output([sys.executable, "-c",
-                        "import json,sys; from tools.transcription_tools import transcribe_audio; "
+                        "import json,sys; from speech.transcription.transcriber import transcribe_audio; "
                         "print(json.dumps(transcribe_audio(sys.argv[1])))", os.environ["HERMES_STT_CONTRACT_AUDIO"]], text=True)
                     reply = json.loads(result.splitlines()[-1])
                     self.assertTrue(reply["success"], reply.get("error"))
