@@ -1,13 +1,12 @@
-FROM nousresearch/hermes-agent:v0.23.3@sha256:3e9fe4c6ef36490f43aa0d0d80f9df64e9c92a576eee3042f1a97c8813c05355
+FROM nousresearch/hermes-agent:v1.0.4@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
 
-COPY patch_whatsapp_bridge.py /tmp/patch_whatsapp_bridge.py
-
-# Aplica o patch versionado que consulta dinamicamente a client_revision atual
-# do WhatsApp Web em sw.js, evitando erro 405 sem precisar de proxy intermediario.
-RUN set -eu; \
-    BRIDGE="/opt/hermes/scripts/whatsapp-bridge/bridge.js"; \
-    if [ -f "$BRIDGE" ]; then \
-      python3 /tmp/patch_whatsapp_bridge.py --source "$BRIDGE" --output "${BRIDGE}.patched"; \
-      mv "${BRIDGE}.patched" "$BRIDGE"; \
-    fi; \
-    rm -f /tmp/patch_whatsapp_bridge.py
+# Exercise the unmodified upstream resolver without network access or session data.
+RUN cd /opt/hermes/scripts/whatsapp-bridge \
+    && node --check bridge.js \
+    && node --input-type=module -e "import assert from 'node:assert/strict'; \
+        import {createVersionSelector,createCloseBackoff} from './bridge_helpers.js'; \
+        const version=[2,3000,100]; \
+        const select=createVersionSelector({override:version}); \
+        assert.deepEqual((await select()).version,version); \
+        const retry=createCloseBackoff(); \
+        assert.ok(retry.onClose(405).delayMs < retry.onClose(405).delayMs);"

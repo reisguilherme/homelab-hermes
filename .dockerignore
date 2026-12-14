@@ -1,8 +1,6 @@
 **
 !Dockerfile
 !docker/
-!docker/hermes-whatsapp/
-!docker/hermes-whatsapp/patch_whatsapp_bridge.py
 !docker/meetings/
 !docker/meetings/prepare.py
 !parakeet_runtime/
