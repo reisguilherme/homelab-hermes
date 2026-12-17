@@ -41,6 +41,17 @@
         "RENOVATE_IMAGE: (?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Keep the shared Hermes YAML anchor aligned with the offline bridge build.",
+      "managerFilePatterns": [
+        "/^kubernetes/deployment\\.yaml$/"
+      ],
+      "matchStrings": [
+        "image: &hermesImage (?<depName>nousresearch/hermes-agent):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
