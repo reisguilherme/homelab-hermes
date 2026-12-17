@@ -55,6 +55,32 @@ class BootTests(unittest.TestCase):
         model = {"provider": "gemini", "default": "gemini-test"}
         self.assertEqual(self.boot({"model": model})["model"], model)
 
+    def test_managed_endpoint_survives_model_picker_and_cannot_be_replaced(self):
+        endpoint = {"name": "Google AI Studio", "base_url": GOOGLE, "api_mode": "chat_completions",
+                    "key_env": "GEMINI_API_KEY", "discover_models": True}
+        self.git["providers"] = {"ai-studio": endpoint}
+        self.assertEqual(self.boot({}), self.git)
+        for slug in ("ai-studio", "custom:ai-studio"):
+            for url in ("", GOOGLE, GOOGLE + "/"):
+                with self.subTest(slug=slug, url=url):
+                    route = {"provider": slug, "default": "gemini-test", "key_env": "GOOGLE_API_KEY"}
+                    if url:
+                        route["base_url"] = url
+                    shadow = dict(endpoint, key_env=KEY_NAME, model="stale", api_mode="codex_responses")
+                    saved = {"model": route, "providers": {"ai-studio": shadow},
+                             "fallback_providers": [dict(route, model="gemini-alt")]}
+                    for _ in range(2):
+                        saved = self.boot(saved)
+                        self.assertEqual(saved["providers"], self.git["providers"])
+                        self.assertEqual(saved["model"]["default"], "gemini-test")
+                        for picked in (saved["model"], saved["fallback_providers"][0]):
+                            self.assertEqual(picked["key_env"], "GEMINI_API_KEY")
+                            self.assertEqual(picked["base_url"], GOOGLE)
+                            self.assertEqual(picked["api_mode"], "chat_completions")
+        for other in (GOOGLE.removesuffix("/openai"), "https://api.openai.com/v1", GOOGLE + ".invalid"):
+            saved = {"model": {"provider": "ai-studio", "default": "gemini-test", "base_url": other}}
+            self.assertEqual(self.boot(saved), self.git)
+
     def test_invalid_input_never_imports_a_secret_command_or_unknown_origin(self):
         invalid = {"provider": "custom:other", "default": "other", "base_url": GOOGLE + ".invalid",
                    "key_env": "OPENAI_API_KEY"}

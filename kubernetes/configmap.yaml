@@ -10,6 +10,15 @@ data:
       default: gpt-6.2-sol
       base_url: https://api.openai.com/v1
       api_mode: codex_responses
+    # The Dashboard's model picker discovers the catalog on Refresh Models.
+    # The operator enters the key under Keys. Keep the current model until they switch.
+    providers:
+      ai-studio:
+        name: Google AI Studio
+        base_url: https://generativelanguage.googleapis.com/v1beta/openai
+        api_mode: chat_completions
+        key_env: GEMINI_API_KEY
+        discover_models: true
     fallback_providers: []
     max_concurrent_sessions: 2
     max_live_sessions: 2

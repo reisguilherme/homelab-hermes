@@ -58,6 +58,15 @@ spec:
                       return {}
                   if isinstance(row.get("context_length"), int) and row["context_length"] > 0:
                       clean["context_length"] = row["context_length"]
+                  # The picker can save just a slug. Bind the Git-managed route to its
+                  # own origin and credential even after a change in the YAML editor.
+                  if provider == "ai-studio" and provider in endpoints:
+                      if url and url != google:
+                          return {}
+                      for field in ("base_url", "api_mode", "key_env"):
+                          if field in endpoints[provider]:
+                              clean[field] = endpoints[provider][field]
+                      return clean
                   # Only provider credential references can cross the restart boundary.
                   key = row.get("key_env")
                   if url == google or (not url and provider in endpoints):
@@ -66,12 +75,12 @@ spec:
                   return clean
 
               def merge(profile, previous):
-                  # The Web UI records a named Custom Endpoint even when another model is active.
+                  # Configured endpoints take precedence over matching entries in the PVC.
                   # Never import arbitrary URLs, commands, headers, tokens or toolsets from the PVC.
-                  endpoints = {}
+                  endpoints = dict(profile.get("providers") or {})
                   entries = previous.get("providers")
                   for slug, entry in entries.items() if isinstance(entries, dict) else ():
-                      if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9_-]+", slug):
+                      if not isinstance(slug, str) or slug in endpoints or not re.fullmatch(r"[a-z0-9_-]+", slug):
                           continue
                       clean = route(entry, {})
                       if clean.get("base_url", "").rstrip("/") != google or not clean.get("model"):
@@ -84,7 +93,7 @@ spec:
                           clean["models"] = {name: {} for name in entry["models"] if safe_text(name)}
                       endpoints[slug] = clean
                   if endpoints:
-                      profile.setdefault("providers", {}).update(endpoints)
+                      profile["providers"] = endpoints
                   # Replace the whole route so a switch to Gemini cannot inherit OpenAI's URL or API mode.
                   model = route(previous.get("model"), endpoints)
                   if model.get("default") and model.get("provider"):
