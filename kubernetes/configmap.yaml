@@ -135,6 +135,11 @@ data:
         tools:
           prompts: false
           resources: false
+    kanban:
+      dispatch_in_gateway: false
+      notify_in_gateway: false
+      auto_subscribe_on_create: false
+      review_dispatch: false
     stt:
       enabled: true
       provider: openai

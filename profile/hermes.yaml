@@ -231,6 +231,12 @@ compression:
   enabled: true
   threshold_tokens: 48000
 
+kanban:
+  dispatch_in_gateway: false
+  notify_in_gateway: false
+  auto_subscribe_on_create: false
+  review_dispatch: false
+
 stt:
   enabled: true
   provider: openai

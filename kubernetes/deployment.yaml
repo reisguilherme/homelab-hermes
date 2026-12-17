@@ -16,6 +16,10 @@ spec:
         app.kubernetes.io/name: hermes-agent
     spec:
       restartPolicy: Always
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: prepare-hermes-state
           image: &hermesImage nousresearch/hermes-agent:v1.0.4@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
@@ -117,8 +121,8 @@ spec:
               containerPort: 8642
           resources:
             requests:
-              cpu: 100m
-              memory: 384Mi
+              cpu: 200m
+              memory: 512Mi
             limits:
               memory: 1536Mi
           livenessProbe:

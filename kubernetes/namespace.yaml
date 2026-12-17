@@ -22,6 +22,6 @@ metadata:
   namespace: spoke-hermes
 spec:
   hard:
-    requests.memory: 1536Mi
-    limits.memory: 4Gi
-    persistentvolumeclaims: "2"
+    requests.memory: 768Mi
+    limits.memory: 2Gi
+    persistentvolumeclaims: "1"
