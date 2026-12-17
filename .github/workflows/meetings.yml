@@ -9,6 +9,10 @@ on:
         description: Publish verified images to private GHCR packages
         type: boolean
         default: false
+      ui_only:
+        description: When publishing, push only the Kanban UI after verifying both images
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,6 +55,7 @@ jobs:
       - name: Publish only to existing private packages
         env:
           GH_TOKEN: ${{ secrets.GHCR_PUBLISH_TOKEN }}
+          UI_ONLY: ${{ inputs.ui_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -86,6 +91,7 @@ jobs:
           done
           for pair in hermes-ci:hermes-agent kanban-ui-ci:hermes-kanban-ui; do
             pkg=${pair#*:}
+            if [[ "$UI_ONLY" == "true" && "$pkg" != "hermes-kanban-ui" ]]; then continue; fi
             img="ghcr.io/$GITHUB_REPOSITORY_OWNER/$pkg"
             [[ "$(private_package_id "$pkg")" == "${package_ids[$pkg]}" ]]
             docker tag "${pair%:*}" "$img:$GITHUB_SHA"
