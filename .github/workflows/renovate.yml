@@ -1,0 +1,68 @@
+name: Renovate
+on:
+  schedule:
+    - cron: '46 12 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Simulate all updates without writing to GitHub
+        type: boolean
+        default: false
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: renovate-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:45.35.1@sha256:7cab7df70e4161ebee00541cd1d6fc428412b803b5a30e8f8a1a57cefa3bc067
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check Renovate configuration
+        run: |
+          docker run --rm --network none -v "$PWD/renovate.json:/tmp/renovate.json:ro" \
+            "$RENOVATE_IMAGE" renovate-config-validator --strict --no-global /tmp/renovate.json
+      - run: node scripts/validate.mjs
+      # Verify Hermes runs the bridge build and its offline tests on every PR.
+      - name: Check the deployment and bridge image stay aligned
+        run: |
+          base=$(awk '/^FROM / {print $2; exit}' docker/hermes-whatsapp/Dockerfile)
+          [[ "$base" == nousresearch/hermes-agent:*@sha256:* ]]
+          grep -Fq "image: &hermesImage $base" kubernetes/deployment.yaml
+
+  propose:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    steps:
+      - name: Run Renovate for this repository
+        env:
+          RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN || github.token }}
+          SIMULATE: ${{ inputs.dry_run || !secrets.RENOVATE_TOKEN }}
+        run: |
+          if [[ "$SIMULATE" == true ]]; then
+            echo "::notice::Full dry run requested or RENOVATE_TOKEN is missing. No GitHub writes."
+            export RENOVATE_DRY_RUN=full
+          fi
+          docker run --rm -e RENOVATE_TOKEN -e RENOVATE_DRY_RUN \
+            -e RENOVATE_PLATFORM=github -e RENOVATE_ONBOARDING=false \
+            -e RENOVATE_REQUIRE_CONFIG=required -e RENOVATE_AUTODISCOVER=false \
+            "$RENOVATE_IMAGE" renovate "$GITHUB_REPOSITORY"
