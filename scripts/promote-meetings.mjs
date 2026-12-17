@@ -16,7 +16,6 @@ const statePrefix = "# meetings-release-state ";
 const deploymentNames = ["nousresearch/hermes-agent", "kanban-ui"];
 const candidateNames = ["preflight-runtime", "preflight-ui"];
 const jobTemplate = "meetings-preflight-template";
-const portal = "https://auth.greis.dev.br";
 const kanbanHost = "https://kanban.greis.dev.br/";
 
 function pair(runtime, ui) {
@@ -172,7 +171,7 @@ function completedJob(job, refs) {
   );
 }
 
-export async function requireSso(fetchImpl = fetch) {
+export async function requireKanbanAuth(fetchImpl = fetch) {
   const answer = await fetchImpl(kanbanHost, {
     method: "HEAD",
     redirect: "manual",
@@ -180,16 +179,13 @@ export async function requireSso(fetchImpl = fetch) {
     cache: "no-store",
     signal: AbortSignal.timeout(10000),
   });
-  const location = answer.headers.get("location");
   if (
-    ![301, 302, 303, 307, 308].includes(answer.status) ||
-    !location ||
-    !URL.canParse(location)
+    answer.status !== 401 ||
+    answer.redirected ||
+    answer.headers.has("location") ||
+    answer.headers.get("www-authenticate") !== 'Basic realm="Kanban"'
   )
-    throw new Error("O Hub não redirecionou o acesso anônimo ao Authelia");
-  const target = new URL(location);
-  if (target.origin !== portal || target.username || target.password)
-    throw new Error("Origem inesperada no redirecionamento do Hub");
+    throw new Error('Esperado HTTP 401 com Basic realm="Kanban" sem redirecionamento');
 }
 
 function readJob(name) {
@@ -242,7 +238,7 @@ export async function updateRelease(
   runtime,
   ui,
   getJob = readJob,
-  checkSso = requireSso,
+  checkAuth = requireKanbanAuth,
 ) {
   const lock = path + ".lock";
   let fd;
@@ -260,7 +256,7 @@ export async function updateRelease(
     const source = readFileSync(path, "utf8");
     const next = transition(source, mode, runtime, ui, getJob);
     if (next === source) return false;
-    if (mode === "promote") await checkSso();
+    if (mode === "promote") await checkAuth();
     const stage = openSync(temp, "wx");
     try {
       writeFileSync(stage, next);

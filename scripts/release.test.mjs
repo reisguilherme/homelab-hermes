@@ -13,7 +13,7 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   jobName,
-  requireSso,
+  requireKanbanAuth,
   transition,
   updateRelease,
 } from "./promote-meetings.mjs";
@@ -74,30 +74,33 @@ test("rejects incomplete, missing or mismatched Jobs without mutating the compon
   assert.throws(() => transition(blank, "preflight", first[1], first[0]));
   assert.throws(() => transition(blank, "preflight", first[0], "nginx:latest"));
 });
-test("promotion requires a credentialless HEAD challenge from the exact Authelia origin", async () => {
+test("promotion requires an anonymous HTTPS HEAD with the Kanban Basic challenge and no redirect", async () => {
+  const basic = { "WWW-Authenticate": 'Basic realm="Kanban"' };
   const challenge = async (url, options) => {
     assert.equal(url, "https://kanban.greis.dev.br/");
     assert.equal(options.method, "HEAD");
     assert.equal(options.redirect, "manual");
     assert.equal(options.credentials, "omit");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.headers, undefined);
     assert.ok(options.signal instanceof AbortSignal);
-    return new Response(null, {
-      status: 302,
-      headers: { location: "https://auth.greis.dev.br/?rd=test" },
-    });
+    return new Response(null, { status: 401, headers: basic });
   };
-  await requireSso(challenge);
-  for (const [status, location] of [
-    [200, "https://auth.greis.dev.br/"],
-    [302, "https://auth.greis.dev.br.example/"],
-    [302, "http://auth.greis.dev.br/"],
-    [302, "https://user@auth.greis.dev.br/"],
-    [302, "/signin"],
+  await requireKanbanAuth(challenge);
+  for (const [status, headers] of [
+    [200, basic],
+    [302, { ...basic, location: "/signin" }],
+    [403, basic],
+    [401, {}],
+    [401, { "WWW-Authenticate": 'Bearer realm="Kanban"' }],
+    [401, { "WWW-Authenticate": 'Basic realm="Other"' }],
+    [401, { ...basic, location: "/signin" }],
   ]) {
     await assert.rejects(
-      requireSso(
-        async () => new Response(null, { status, headers: { location } }),
+      requireKanbanAuth(
+        async () => new Response(null, { status, headers }),
       ),
+      /401.*Kanban/,
     );
   }
 });
@@ -121,7 +124,7 @@ test("failed or competing writers leave the original release intact", async () =
         ...first,
         () => completed(first),
         () => {
-          throw Error("SSO indisponível");
+          throw Error("Desafio do Kanban indisponível");
         },
       ),
     );
