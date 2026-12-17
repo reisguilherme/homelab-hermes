@@ -1,0 +1,180 @@
+---
+# Run with --check first. The inventory and all Kubernetes checks are read-only.
+- name: Retire board, meeting and speech state after the single-container rollout
+  hosts: homelab-k3s
+  become: true
+  gather_facts: false
+  vars:
+    kubectl: [/usr/local/bin/k3s, kubectl]
+    pvc: "{{ claim.stdout | from_json }}"
+    pv: "{{ volume.stdout | from_json }}"
+    data_root: "/var/lib/rancher/k3s/storage/{{ pvc.spec.volumeName }}_spoke-hermes_hermes-data"
+    retired: "{{ inventory_result.stdout | from_json }}"
+  tasks:
+    - name: Require the active single-node guest
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'homelab-k3s'
+          - ansible_host == '172.28.64.200'
+
+    - name: Locate the live claim
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'spoke-hermes', 'get', 'pvc', 'hermes-data', '-o', 'json'] }}"
+      check_mode: false
+      changed_when: false
+      register: claim
+
+    - name: Check the storage class and bound volume identity
+      ansible.builtin.assert:
+        that:
+          - pvc.status.phase == 'Bound'
+          - pvc.spec.storageClassName == 'local-path'
+          - pvc.spec.volumeName is match('^pvc-[0-9a-f-]{36}$')
+          - pvc.spec.volumeName == 'pvc-' ~ pvc.metadata.uid
+
+    - name: Read the physical path from the PersistentVolume
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['get', 'pv', pvc.spec.volumeName, '-o', 'json'] }}"
+      check_mode: false
+      changed_when: false
+      register: volume
+
+    - name: Require the expected local volume on this node
+      ansible.builtin.assert:
+        that:
+          - pv.status.phase == 'Bound'
+          - pv.spec.claimRef.uid == pvc.metadata.uid
+          - pv.spec.claimRef.namespace == 'spoke-hermes'
+          - pv.spec.claimRef.name == 'hermes-data'
+          - pv.spec.local.path == data_root
+          - pv.spec.nodeAffinity.required.nodeSelectorTerms == [{'matchExpressions':[{'key':'kubernetes.io/hostname','operator':'In','values':['homelab-k3s']}]}]
+
+    - name: Require one ready Hermes container using the claim
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'spoke-hermes', 'get', 'pods', '-o', 'json'] }}"
+      check_mode: false
+      changed_when: false
+      register: pods
+      no_log: true
+
+    - name: Refuse a partial rollout or a secondary writer
+      vars:
+        running: "{{ (pods.stdout | from_json)['items'] }}"
+        pod: "{{ running | first }}"
+      ansible.builtin.assert:
+        that:
+          - running | length == 1
+          - pod.metadata.deletionTimestamp is not defined
+          - pod.spec.nodeName == 'homelab-k3s'
+          - pod.spec.containers | map(attribute='name') | list == ['hermes']
+          - pod.status.phase == 'Running' and pod.status.containerStatuses[0].ready
+          - (pod.spec.volumes | selectattr('name', 'equalto', 'state') | first).persistentVolumeClaim.claimName == 'hermes-data'
+          - (pod.spec.containers[0].volumeMounts | selectattr('name', 'equalto', 'state') | first).mountPath == '/opt/data'
+
+    - name: Identify only inactive legacy files without following links
+      ansible.builtin.command:
+        argv: [python3, -IB, "-", "{{ data_root }}"]
+        stdin: |
+          import json, os, re, stat, sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          if os.uname().nodename != "homelab-k3s" or Path("/sys/class/dmi/id/sys_vendor").read_text().strip() != "QEMU":
+              raise SystemExit("Unexpected host")
+          for directory in (*reversed(root.parents), root):
+              if not stat.S_ISDIR(directory.lstat().st_mode):
+                  raise SystemExit("Indirect PVC path")
+          if any(row.split()[4].startswith(str(root) + "/")
+                 for row in Path("/proc/self/mountinfo").read_text().splitlines()):
+              raise SystemExit("Nested mount on the PVC")
+
+          files, dirs, inodes = [], [], set()
+          cache = root / "cache/parakeet-stt"
+          plugin = root / "plugins/parakeet-stt"
+          board = root / "kanban"
+          dbs = {"kanban.db" + suffix for suffix in ("", "-shm", "-wal", ".dispatch.lock", ".init.lock")}
+          allowed = {board: {".dispatcher.lock", "boards"}, board/"boards": {"homelab", "personal"}}
+          for name in ("homelab", "personal"):
+              allowed[board/"boards"/name] = dbs | {"board.json"}
+
+          def inspect(path):
+              try:
+                  info = path.lstat()
+              except FileNotFoundError:
+                  return
+              inodes.add((info.st_dev, info.st_ino))
+              rel = str(path.relative_to(root))
+              if path == plugin:
+                  if not stat.S_ISLNK(info.st_mode) or str(path.readlink()) != "/opt/homeserver/plugins/parakeet-stt":
+                      raise SystemExit("Unexpected plugin link")
+              elif stat.S_ISDIR(info.st_mode):
+                  if path not in allowed and path != cache and cache not in path.parents:
+                      raise SystemExit("Unexpected legacy directory")
+                  for child in path.iterdir():
+                      if path in allowed and child.name not in allowed[path]:
+                          raise SystemExit("Unrecognized board content")
+                      inspect(child)
+                  dirs.append(rel)
+                  return
+              elif stat.S_ISLNK(info.st_mode):
+                  if (cache not in path.parents or path.parent.parent.name != "snapshots"
+                      or not re.fullmatch(r"\.\./\.\./blobs/[a-f0-9]{40,64}", str(path.readlink()))):
+                      raise SystemExit("Unexpected cache link")
+              elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or path in allowed or path == cache:
+                  raise SystemExit("Unexpected legacy file")
+              files.append(rel)
+
+          for path in (cache, plugin):
+              if os.path.lexists(path.parent):
+                  if not stat.S_ISDIR(path.parent.lstat().st_mode):
+                      raise SystemExit("Indirect legacy parent")
+                  inspect(path)
+          inspect(board)
+          for name in sorted(dbs | {"meetings.db"}):
+              inspect(root / name)
+          desktop = root / "desktop"
+          if os.path.lexists(desktop):
+              info = desktop.lstat()
+              if not stat.S_ISDIR(info.st_mode):
+                  raise SystemExit("Unexpected desktop path")
+              if not any(desktop.iterdir()):
+                  inodes.add((info.st_dev, info.st_ino))
+                  dirs.append("desktop")
+          # A container may see the same file under a different mount path.
+          for proc in Path("/proc").glob("[0-9]*"):
+              try:
+                  handles = list((proc / "fd").iterdir()) + [proc / "cwd"]
+              except FileNotFoundError:
+                  continue  # The process exited during enumeration.
+              for handle in handles:
+                  try:
+                      info = handle.stat()
+                  except (FileNotFoundError, ProcessLookupError):
+                      continue  # The handle closed before stat.
+                  if (info.st_dev, info.st_ino) in inodes:
+                      raise SystemExit("An obsolete path is still open")
+          print(json.dumps({"files": files, "dirs": dirs}))
+      register: inventory_result
+      changed_when: false
+      check_mode: false
+
+    - name: Report the bounded cleanup
+      ansible.builtin.debug:
+        msg:
+          files_and_links: "{{ retired.files | length }}"
+          empty_directories: "{{ retired.dirs | length }}"
+          desktop_empty: "{{ 'desktop' in retired.dirs }}"
+
+    # unlink cannot recurse or follow the final link. A new file appearing
+    # after inspection makes rmdir fail instead of deleting it recursively.
+    - name: Unlink the approved files and symlinks
+      ansible.builtin.command:
+        argv: [unlink, "--", "{{ data_root }}/{{ item }}"]
+      loop: "{{ retired.files }}"
+      when: not ansible_check_mode
+
+    - name: Remove only empty directories in postorder
+      ansible.builtin.command:
+        argv: [rmdir, "--", "{{ data_root }}/{{ item }}"]
+      loop: "{{ retired.dirs }}"
+      when: not ansible_check_mode
