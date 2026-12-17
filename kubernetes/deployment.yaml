@@ -83,13 +83,17 @@ spec:
                 secretKeyRef:
                   name: hermes-secrets
                   key: ROOT_USERNAME
-                  optional: true
             - name: HERMES_DASHBOARD_BASIC_AUTH_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: hermes-secrets
                   key: ROOT_PASSWORD
-                  optional: true
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef: {name: hermes-secrets, key: OPENAI_API_KEY}
+            - name: ARR_MCP_HERMES_TOKEN
+              valueFrom:
+                secretKeyRef: {name: hermes-secrets, key: ARR_MCP_HERMES_TOKEN}
             - name: WHATSAPP_ENABLED
               value: "true"
             - name: WHATSAPP_MODE
@@ -101,9 +105,6 @@ spec:
             - name: API_SERVER_PORT
               value: "8642"
           envFrom:
-            - secretRef:
-                name: hermes-secrets
-                optional: true
             - secretRef:
                 name: hermes-whatsapp
                 optional: true

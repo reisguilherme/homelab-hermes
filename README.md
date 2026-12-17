@@ -24,7 +24,11 @@ node scripts/validate.mjs
 
 ## Reuniões e Kanban privado
 
-A extensão [Reuniões Hermes](clients/meet-extension/) captura a aba do Meet e o microfone autorizado. A fila local mantém cada lote até receber a confirmação da gravação no SQLite. O Parakeet transcreve no pod e também atende o WhatsApp. O extrator envia janelas **de texto** à Responses API com `store: false`. O widget cria cards em `triage` atribuídos a `human` após o aceite. Administradores acessam o quadro e `/widget` em `https://kanban.greis.dev.br` pela LAN ou Tailscale, com sessão Authelia.
+A extensão [Reuniões Hermes](clients/meet-extension/) captura a aba do Meet e o microfone autorizado. A fila local mantém cada lote até receber a confirmação da gravação no SQLite. O Parakeet transcreve no pod e também atende o WhatsApp. O extrator envia janelas **de texto** à Responses API com `store: false`. O widget cria cards em `triage` atribuídos a `human` após o aceite.
+
+O Hub mantém o Authelia na LAN e no Tailscale. Depois dessa etapa, o Hermes Web usa o provedor nativo de senha no `:9119`. O Nginx exige HTTP Basic de `root` para o quadro, `/widget`, arquivos estáticos, API e WebSockets de `https://kanban.greis.dev.br`. A credencial Basic e os cookies ficam no Nginx. A ingestão em `:8081` continua exclusiva para `POST /webhooks/meeting-chunk` com HMAC-V2.
+
+Para rotacionar o acesso, atualize em conjunto `ROOT_USERNAME` (`root`), `ROOT_PASSWORD` e `KANBAN_HTPASSWD` no Secret `hermes-secrets` com SOPS/Age. O último campo contém uma linha htpasswd de `root` com SHA512-crypt, salt aleatório e 100.000 rodadas. Só esse campo é montado no Nginx. Entregue a revisão cifrada antes de ativar uma imagem que precise das novas chaves. Para o Hermes recarregar as variáveis, inclua na revisão GitOps uma alteração no template do pod. Valide o bloqueio anônimo em `/api/auth/me` do Hermes e `/` do Kanban nos respectivos listeners internos, seguido de acesso autenticado aos dois.
 
 ### Publicação e ativação
 
@@ -53,7 +57,7 @@ O Flux acompanha os fontes na `main`. Antes da primeira release, o proprietário
 
 6. No piloto, valide a ingestão por 30 minutos, a reconexão do navegador, a busca por uma fala, o aceite único e a sessão WhatsApp. Meça memória e latência na VM 200. A retirada do Overseer e do Kaneo depende do piloto e da restauração verificada dos dados existentes, inclusive do SQLite local com WAL e dos volumes do PostgreSQL.
 
-Os testes das imagens rodam em uma rede Docker isolada. Para repetir a verificação de integração:
+Os testes das imagens rodam em uma rede Docker isolada. O teste de integração usa o OpenSSL 3 local para criar uma credencial descartável.
 
 ```bash
 docker build -t hermes-meetings:local .

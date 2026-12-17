@@ -210,6 +210,23 @@ test("real render keeps active images, custom suffix and auth boundary while sta
       transition(next, "promote", ...second, () => completed(second)),
     );
     const pod = get("Deployment", "hermes-agent");
+    // The dashboard must have both native credentials. The proxy gets just
+    // the htpasswd projection, never the dashboard password or API keys.
+    for (const key of ["USERNAME", "PASSWORD"]) {
+      assert.match(
+        pod,
+        new RegExp(
+          "name: HERMES_DASHBOARD_BASIC_AUTH_" + key +
+          "\\s+valueFrom:\\s+secretKeyRef:\\s+key: ROOT_" + key +
+          "\\s+name: hermes-secrets(?!\\s+optional: true)",
+        ),
+      );
+    }
+    assert.doesNotMatch(pod, /secretRef:\s+name: hermes-secrets/);
+    assert.match(pod, /key: OPENAI_API_KEY\s+name: hermes-secrets/);
+    assert.match(pod, /key: ARR_MCP_HERMES_TOKEN\s+name: hermes-secrets/);
+    assert.match(pod, /mountPath: \/run\/kanban-auth\s+name: kanban-auth\s+readOnly: true/);
+    assert.match(pod, /name: kanban-auth\s+secret:\s+defaultMode: 292\s+items:\s+- key: KANBAN_HTPASSWD\s+path: htpasswd\s+secretName: hermes-secrets/);
     const images = [...pod.matchAll(/^\s*(?:- )?image: (\S+)$/gm)].map(
       (m) => m[1],
     );

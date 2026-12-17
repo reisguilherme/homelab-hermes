@@ -90,7 +90,14 @@ spec:
             tcpSocket: {port: kanban}
           volumeMounts:
             - {name: nginx-tmp, mountPath: /tmp}
+            - {name: kanban-auth, mountPath: /run/kanban-auth, readOnly: true}
       volumes:
+        - name: kanban-auth
+          secret:
+            secretName: hermes-secrets
+            defaultMode: 0444
+            items:
+              - {key: KANBAN_HTPASSWD, path: htpasswd}
         - name: parakeet-socket
           emptyDir: {medium: Memory, sizeLimit: 1Mi}
         - name: parakeet-tmp
