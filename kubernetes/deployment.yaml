@@ -74,10 +74,14 @@ spec:
                           clean["key_env"] = key
                   return clean
 
-              def merge(profile, previous):
+              def merge(profile, previous, configured_keys=()):
                   # Configured endpoints take precedence over matching entries in the PVC.
                   # Never import arbitrary URLs, commands, headers, tokens or toolsets from the PVC.
                   endpoints = dict(profile.get("providers") or {})
+                  # Keys exposes both names. Use an existing alias without copying the secret.
+                  if ("ai-studio" in endpoints and "GEMINI_API_KEY" in configured_keys
+                          and "GOOGLE_API_KEY" not in configured_keys):
+                      endpoints["ai-studio"] = dict(endpoints["ai-studio"], key_env="GEMINI_API_KEY")
                   entries = previous.get("providers")
                   for slug, entry in entries.items() if isinstance(entries, dict) else ():
                       if not isinstance(slug, str) or slug in endpoints or not re.fullmatch(r"[a-z0-9_-]+", slug):
@@ -122,11 +126,13 @@ spec:
                       raise SystemExit("Invalid Hermes config.yaml on the PVC") from None
                   if not isinstance(previous, dict):
                       raise SystemExit("Expected a mapping in config.yaml")
-                  merged = merge(profile, previous)
                   # Use original bindings to preserve quoting, comments and multiline provider keys.
                   raw = env.read_bytes() if env.exists() else b""
                   managed = {"API_SERVER_KEY", "API_SERVER_HOST", "API_SERVER_PORT"}
-                  kept = "".join(b.original.string for b in parse_stream(StringIO(raw.decode())) if b.key not in managed)
+                  bindings = list(parse_stream(StringIO(raw.decode())))
+                  configured_keys = {b.key for b in bindings if b.value and b.value.strip()}
+                  merged = merge(profile, previous, configured_keys)
+                  kept = "".join(b.original.string for b in bindings if b.key not in managed)
                   if not env.exists() or kept.encode() != raw:
                       atomic_write_bytes(env, kept.encode(), mode=0o600)
                   atomic_yaml_write(target, merged, create_mode=0o600)

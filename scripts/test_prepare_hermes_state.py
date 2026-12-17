@@ -55,6 +55,23 @@ class BootTests(unittest.TestCase):
         model = {"provider": "gemini", "default": "gemini-test"}
         self.assertEqual(self.boot({"model": model})["model"], model)
 
+    def test_only_the_google_variable_name_is_selected_from_the_environment(self):
+        for keys, expected in [
+            (set(), "GOOGLE_API_KEY"),
+            ({"GOOGLE_API_KEY"}, "GOOGLE_API_KEY"),
+            ({"GEMINI_API_KEY"}, "GEMINI_API_KEY"),
+            ({"GEMINI_API_KEY", "GOOGLE_API_KEY"}, "GOOGLE_API_KEY"),
+            ({"OPENAI_API_KEY", "GOOGLE_API_KEY_EXTRA"}, "GOOGLE_API_KEY"),
+        ]:
+            with self.subTest(keys=keys):
+                profile = {"providers": {"ai-studio": {"base_url": GOOGLE, "key_env": "GOOGLE_API_KEY",
+                                                       "api_mode": "chat_completions"}}}
+                saved = {"model": {"provider": "ai-studio", "default": "gemini-test",
+                                   "key_env": "ARR_MCP_HERMES_TOKEN"}}
+                merged = bootstrap["merge"](profile, saved, keys)
+                self.assertEqual(merged["providers"]["ai-studio"]["key_env"], expected)
+                self.assertEqual(merged["model"]["key_env"], expected)
+
     def test_managed_endpoint_survives_model_picker_and_cannot_be_replaced(self):
         endpoint = {"name": "Google AI Studio", "base_url": GOOGLE, "api_mode": "chat_completions",
                     "key_env": "GEMINI_API_KEY", "discover_models": True}

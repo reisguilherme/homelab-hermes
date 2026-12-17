@@ -17,7 +17,7 @@ data:
         name: Google AI Studio
         base_url: https://generativelanguage.googleapis.com/v1beta/openai
         api_mode: chat_completions
-        key_env: GEMINI_API_KEY
+        key_env: GOOGLE_API_KEY
         discover_models: true
     fallback_providers: []
     max_concurrent_sessions: 2
