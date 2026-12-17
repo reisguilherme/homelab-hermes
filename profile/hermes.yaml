@@ -44,6 +44,7 @@ platform_toolsets:
   cli:
     - media
     - observability
+    - ops
     - memory
     - session_search
     - skills
@@ -54,6 +55,7 @@ platform_toolsets:
   whatsapp:
     - media
     - observability
+    - ops
     - memory
     - session_search
     - skills
@@ -64,6 +66,7 @@ platform_toolsets:
   api_server:
     - media
     - observability
+    - ops
     - memory
     - session_search
     - skills
@@ -112,6 +115,7 @@ skills:
   project_discovery: false
   auto_load:
     - media-management
+    - homelab-ops
   inline_shell: false
   creation_nudge_interval: 0
   write_approval: false
@@ -165,6 +169,19 @@ dashboard:
     enabled: false
 
 mcp_servers:
+  ops:
+    enabled: true
+    url: http://ops-mcp.platform-observability.svc.cluster.local:8085/mcp
+    strict_redirect_headers: true
+    headers:
+      Authorization: Bearer ${OPS_MCP_HERMES_TOKEN}
+    sampling:
+      enabled: false
+    elicitation:
+      enabled: false
+    tools:
+      prompts: false
+      resources: false
   media:
     enabled: true
     url: http://arr-mcp.spoke-mediaserver.svc.cluster.local:6060/mcp

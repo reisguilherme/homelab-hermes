@@ -8,6 +8,7 @@ Assistente pessoal multi-spoke do **HomeServer** baseado em **Hermes Agent v1.0.
 |---|---|---|
 | `media` (`arr-mcp`) | `spoke-mediaserver` | Consultas, pedidos, downloads, legendas, fila qBit e gerenciamento de mídia com preview/confirmação. |
 | `observability` (`prometheus-mcp`) | `platform-observability` | Consulta somente leitura de saúde dos nós, uso de disco/RAM e alertas ativos no Prometheus do Hub. |
+| `ops` (`ops-mcp`) | `platform-observability` | Inventário e operações restritas dos Spokes com [prévia e confirmação explícita](profile/skills/homelab-ops/SKILL.md). A escrita GitOps requer credencial própria no servidor MCP. |
 
 ## Estrutura
 

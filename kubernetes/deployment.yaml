@@ -31,25 +31,100 @@ spec:
                      /opt/data/skills/media-operations \
                      /opt/data/skills/media-qbit-inventory \
                      /opt/data/.skills_prompt_snapshot.json
-              if [ -f /opt/data/.env ] && [ ! -L /opt/data/.env ]; then
-                sed -i '/^API_SERVER_KEY=/d; /^API_SERVER_HOST=/d; /^API_SERVER_PORT=/d' /opt/data/.env
-              fi
               /opt/hermes/.venv/bin/python - <<'PY'
+              import re
+              import shutil
+              from io import StringIO
               from pathlib import Path
-              import hermes_yaml as yaml
-              from utils.files import atomic_yaml_write
 
-              target = Path("/opt/data/config.yaml")
-              if target.is_symlink():
-                  raise SystemExit(f"Refusing to overwrite symlink: {target}")
-              profile = yaml.safe_load(Path("/run/hermes-profile/config.yaml").read_text())
-              previous = (yaml.safe_load(target.read_text()) or {}) if target.exists() else {}
-              home = previous.get("platforms", {}).get("whatsapp", {}).get("home_channel")
-              if home:
-                  profile.setdefault("platforms", {}).setdefault("whatsapp", {}).setdefault("home_channel", home)
-              atomic_yaml_write(target, profile)
+              google = "https://generativelanguage.googleapis.com/v1beta/openai"
+              openai = "https://api.openai.com/v1"
+
+              def check_file(path):
+                  if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
+                      raise SystemExit(f"Unsafe Hermes state path: {path.name}")
+
+              def safe_text(value):
+                  return isinstance(value, str) and "$" not in value and value.isprintable()
+
+              def route(row, endpoints):
+                  if not isinstance(row, dict):
+                      return {}
+                  clean = {k: v for k, v in row.items()
+                           if k in ("provider", "default", "model", "base_url", "api_mode") and safe_text(v)}
+                  provider = clean.get("provider", "").removeprefix("custom:")
+                  url = clean.get("base_url", "").rstrip("/")
+                  if url and url not in (google, openai):
+                      return {}
+                  if isinstance(row.get("context_length"), int) and row["context_length"] > 0:
+                      clean["context_length"] = row["context_length"]
+                  # Only provider credential references can cross the restart boundary.
+                  key = row.get("key_env")
+                  if url == google or (not url and provider in endpoints):
+                      if isinstance(key, str) and re.fullmatch(r"(?:GEMINI|GOOGLE|HERMES_(?:PROVIDER|CUSTOM)_[A-Z0-9_]+)_API_KEY", key):
+                          clean["key_env"] = key
+                  return clean
+
+              def merge(profile, previous):
+                  # The Web UI records a named Custom Endpoint even when another model is active.
+                  # Never import arbitrary URLs, commands, headers, tokens or toolsets from the PVC.
+                  endpoints = {}
+                  entries = previous.get("providers")
+                  for slug, entry in entries.items() if isinstance(entries, dict) else ():
+                      if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9_-]+", slug):
+                          continue
+                      clean = route(entry, {})
+                      if clean.get("base_url", "").rstrip("/") != google or not clean.get("model"):
+                          continue
+                      if safe_text(entry.get("name")):
+                          clean["name"] = entry["name"]
+                      if isinstance(entry.get("discover_models"), bool):
+                          clean["discover_models"] = entry["discover_models"]
+                      if isinstance(entry.get("models"), dict):
+                          clean["models"] = {name: {} for name in entry["models"] if safe_text(name)}
+                      endpoints[slug] = clean
+                  if endpoints:
+                      profile.setdefault("providers", {}).update(endpoints)
+                  # Replace the whole route so a switch to Gemini cannot inherit OpenAI's URL or API mode.
+                  model = route(previous.get("model"), endpoints)
+                  if model.get("default") and model.get("provider"):
+                      profile["model"] = model
+                  fallbacks = previous.get("fallback_providers")
+                  if isinstance(fallbacks, list):
+                      routes = [route(item, endpoints) for item in fallbacks]
+                      profile["fallback_providers"] = [r for r in routes if r.get("provider") and (r.get("model") or r.get("default"))]
+                  home = previous.get("platforms", {}).get("whatsapp", {}).get("home_channel")
+                  if home:
+                      profile.setdefault("platforms", {}).setdefault("whatsapp", {}).setdefault("home_channel", home)
+                  return profile
+
+              if __name__ == "__main__":
+                  import hermes_yaml as yaml
+                  from dotenv.parser import parse_stream
+                  from utils.files import atomic_write_bytes, atomic_yaml_write
+
+                  target, env = Path("/opt/data/config.yaml"), Path("/opt/data/.env")
+                  check_file(target)
+                  check_file(env)
+                  profile = yaml.safe_load(Path("/run/hermes-profile/config.yaml").read_text())
+                  try:
+                      previous = (yaml.safe_load(target.read_text()) or {}) if target.exists() else {}
+                  except (ValueError, yaml.YAMLError):
+                      raise SystemExit("Invalid Hermes config.yaml on the PVC") from None
+                  if not isinstance(previous, dict):
+                      raise SystemExit("Expected a mapping in config.yaml")
+                  merged = merge(profile, previous)
+                  # Use original bindings to preserve quoting, comments and multiline provider keys.
+                  raw = env.read_bytes() if env.exists() else b""
+                  managed = {"API_SERVER_KEY", "API_SERVER_HOST", "API_SERVER_PORT"}
+                  kept = "".join(b.original.string for b in parse_stream(StringIO(raw.decode())) if b.key not in managed)
+                  if not env.exists() or kept.encode() != raw:
+                      atomic_write_bytes(env, kept.encode(), mode=0o600)
+                  atomic_yaml_write(target, merged, create_mode=0o600)
+                  for path in (env, target):
+                      path.chmod(0o600)
+                      shutil.chown(path, user="hermes", group="hermes")
               PY
-              chown hermes:hermes /opt/data/config.yaml
           resources:
             requests:
               cpu: 50m
@@ -75,7 +150,7 @@ spec:
             - name: HERMES_WRITE_SAFE_ROOT
               value: /opt/data
             - name: HERMES_TUI_TOOLSETS
-              value: media,observability,memory,session_search,skills,todo,clarify,delegation,vision
+              value: media,observability,ops,memory,session_search,skills,todo,clarify,delegation,vision
             - name: HERMES_DASHBOARD
               value: "true"
             - name: HERMES_DASHBOARD_HOST
@@ -92,12 +167,17 @@ spec:
                 secretKeyRef:
                   name: hermes-secrets
                   key: ROOT_PASSWORD
+            # OpenAI stays available for STT and optional fallback. The Dashboard
+            # owns AI Studio credentials in the PVC's .env, never in the pod env.
             - name: OPENAI_API_KEY
               valueFrom:
                 secretKeyRef: {name: hermes-secrets, key: OPENAI_API_KEY}
             - name: ARR_MCP_HERMES_TOKEN
               valueFrom:
                 secretKeyRef: {name: hermes-secrets, key: ARR_MCP_HERMES_TOKEN}
+            - name: OPS_MCP_HERMES_TOKEN
+              valueFrom:
+                secretKeyRef: {name: hermes-secrets, key: OPS_MCP_HERMES_TOKEN}
             - name: WHATSAPP_ENABLED
               value: "true"
             - name: WHATSAPP_MODE
@@ -157,6 +237,10 @@ spec:
             - name: profile
               mountPath: /opt/data/skills/homelab-observability/SKILL.md
               subPath: homelab-observability.md
+              readOnly: true
+            - name: profile
+              mountPath: /opt/data/skills/homelab-ops/SKILL.md
+              subPath: homelab-ops.md
               readOnly: true
       volumes:
         - name: state

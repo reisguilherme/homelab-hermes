@@ -9,6 +9,7 @@ Este repositório define o **Spoke de Assistente Pessoal Multi-Spoke (`spoke-her
 - Consome múltiplos Spokes exclusivamente via **endpoints MCP internos** (`ClusterIP` + `NetworkPolicy`):
   - `media`: `http://arr-mcp.spoke-mediaserver.svc.cluster.local:6060/mcp`
   - `observability`: `http://prometheus-mcp.platform-observability.svc.cluster.local:8080/mcp`
+  - `ops` usa `http://ops-mcp.platform-observability.svc.cluster.local:8085/mcp` com `OPS_MCP_HERMES_TOKEN`. Preserve a prévia e a confirmação explícita de uso único nas operações de escrita.
 - Expõe a Web UI em `:9119` (`hermes.greis.dev.br`) e o `api_server` interno em ClusterIP `:8642` consumido exclusivamente pelo `spoke-dashboard` (`API_SERVER_KEY` via `secrets/hermes-api.sops.yaml` e `NetworkPolicy` restrita).
 - Conecta-se diretamente via HTTPS `443` à OpenAI API (`gpt-6.2-sol` como modelo primário) e WhatsApp Web (conforme `kubernetes/network-policy.yaml`), sem proxies MITM no Hub.
 

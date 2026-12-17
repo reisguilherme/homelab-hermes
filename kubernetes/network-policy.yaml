@@ -92,6 +92,16 @@ spec:
         - protocol: TCP
           port: 8080
     - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: platform-observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ops-mcp
+      ports:
+        - protocol: TCP
+          port: 8085
+    - to:
         - ipBlock:
             cidr: 0.0.0.0/0
             except:

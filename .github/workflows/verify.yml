@@ -16,5 +16,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node scripts/validate.mjs
+      - name: Verify Dashboard model persistence and GitOps policy enforcement
+        run: python3 -IB scripts/test_prepare_hermes_state.py
       - name: Verify native WhatsApp bridge offline
         run: docker build --network=none docker/hermes-whatsapp
