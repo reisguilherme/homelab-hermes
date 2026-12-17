@@ -5,6 +5,7 @@ namespace: spoke-hermes
 components: # managed meetings list
   # begin managed meetings components
   - ../meetings
+  - ../meetings-preflight
   # end managed meetings components
 images: # managed meetings list
   # begin managed meetings images
@@ -14,5 +15,17 @@ images: # managed meetings list
   - name: kanban-ui
     newName: ghcr.io/reisguilherme/hermes-kanban-ui
     digest: sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1
+  - name: preflight-runtime
+    newName: ghcr.io/reisguilherme/hermes-agent
+    digest: sha256:2cd33921118575f9eb6b4179567c7db6e476168f03216539b8f18da6ce48bc78
+  - name: preflight-ui
+    newName: ghcr.io/reisguilherme/hermes-kanban-ui
+    digest: sha256:cf3e4fe32f3bca20de88b3a97d9daf5cc3f7ee554a8974e019d1f8c1cb9a0f8a
   # end managed meetings images
-# meetings-release-state {"active":["ghcr.io/reisguilherme/hermes-agent@sha256:2cd33921118575f9eb6b4179567c7db6e476168f03216539b8f18da6ce48bc78","ghcr.io/reisguilherme/hermes-kanban-ui@sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1"],"preflight":null}
+patches: # managed meetings list
+  # begin managed meetings patches
+  - target: {kind: Job, name: meetings-preflight-template}
+    patch: |-
+      - {op: replace, path: /metadata/name, value: meetings-preflight-0997ecdf1ffd5c2675a0eb3f}
+  # end managed meetings patches
+# meetings-release-state {"active":["ghcr.io/reisguilherme/hermes-agent@sha256:2cd33921118575f9eb6b4179567c7db6e476168f03216539b8f18da6ce48bc78","ghcr.io/reisguilherme/hermes-kanban-ui@sha256:cf349ba4c696fbc604394eb2204c38d4c5dac644352b33b25a8158c54bbdc4e1"],"preflight":["ghcr.io/reisguilherme/hermes-agent@sha256:2cd33921118575f9eb6b4179567c7db6e476168f03216539b8f18da6ce48bc78","ghcr.io/reisguilherme/hermes-kanban-ui@sha256:cf3e4fe32f3bca20de88b3a97d9daf5cc3f7ee554a8974e019d1f8c1cb9a0f8a"]}
