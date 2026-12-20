@@ -1,4 +1,4 @@
-FROM nousresearch/hermes-agent:v1.0.4@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
+FROM nousresearch/hermes-agent:v1.0.8@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0
 
 # Exercise the unmodified upstream resolver without network access or session data.
 RUN cd /opt/hermes/scripts/whatsapp-bridge \
